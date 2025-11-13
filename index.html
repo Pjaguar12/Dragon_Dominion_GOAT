@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dragon Dominion</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            color: #fff;
+        }
+
+        #gameContainer {
+            width: 900px;
+            background: #0f3460;
+            border-radius: 20px;
+            padding: 20px;
+            box-shadow: 0 10px 50px rgba(0, 0, 0, 0.5);
+        }
+
+        #gameTitle {
+            text-align: center;
+            font-size: 48px;
+            color: #e94560;
+            text-shadow: 3px 3px 6px rgba(0, 0, 0, 0.5);
+            margin-bottom: 20px;
+        }
+
+        #gameCanvas {
+            display: block;
+            margin: 0 auto;
+            background: #1a1a2e;
+            border: 3px solid #e94560;
+            border-radius: 10px;
+        }
+
+        #statsPanel {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 20px;
+            padding: 15px;
+            background: #16213e;
+            border-radius: 10px;
+        }
+
+        .stat {
+            text-align: center;
+        }
+
+        .stat-label {
+            font-size: 14px;
+            color: #aaa;
+            margin-bottom: 5px;
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #ffd700;
+        }
+
+        #screen {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(15, 52, 96, 0.95);
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            border: 3px solid #e94560;
+            min-width: 400px;
+        }
+
+        #screen h2 {
+            font-size: 36px;
+            color: #e94560;
+            margin-bottom: 20px;
+        }
+
+        #screen p {
+            font-size: 18px;
+            margin: 15px 0;
+            line-height: 1.6;
+        }
+
+        .btn {
+            background: #e94560;
+            color: #fff;
+            border: none;
+            padding: 15px 40px;
+            font-size: 20px;
+            border-radius: 10px;
+            cursor: pointer;
+            margin: 10px;
+            transition: all 0.3s;
+        }
+
+        .btn:hover {
+            background: #ff6b85;
+            transform: scale(1.05);
+        }
+
+        #instructions {
+            text-align: left;
+            margin: 20px 0;
+        }
+
+        #instructions li {
+            margin: 10px 0;
+        }
+
+        .emoji {
+            font-size: 64px;
+            margin: 20px 0;
+        }
+
+        #healthBar {
+            width: 200px;
+            height: 20px;
+            background: #333;
+            border: 2px solid #fff;
+            border-radius: 10px;
+            overflow: hidden;
+            margin: 0 auto;
+        }
+
+        #healthFill {
+            height: 100%;
+            background: linear-gradient(90deg, #00ff00, #90ff00);
+            width: 100%;
+            transition: width 0.3s, background 0.3s;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <h1 id="gameTitle">🐉 Dragon Dominion 🐉</h1>
+        <canvas id="gameCanvas" width="860" height="500"></canvas>
+        <div id="statsPanel">
+            <div class="stat">
+                <div class="stat-label">Gold</div>
+                <div class="stat-value" id="goldDisplay">0</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">Territory (acres)</div>
+                <div class="stat-value" id="territoryDisplay">0</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">Minions</div>
+                <div class="stat-value" id="minionsDisplay">0</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">Health</div>
+                <div id="healthBar"><div id="healthFill"></div></div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">High Score</div>
+                <div class="stat-value" id="highScoreDisplay">0</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="screen" class="hidden">
+        <div id="screenContent"></div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Audio context for sound effects
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playSound(frequency, duration, type = 'sine') {
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            oscillator.frequency.value = frequency;
+            oscillator.type = type;
+            
+            gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + duration);
+            
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + duration);
+        }
+
+        function playCoinSound() {
+            playSound(800, 0.1);
+            setTimeout(() => playSound(1000, 0.1), 50);
+        }
+
+        function playHitSound() {
+            playSound(200, 0.2, 'sawtooth');
+        }
+
+        function playMinionSound() {
+            playSound(400, 0.15);
+        }
+
+        function playWinSound() {
+            playSound(523, 0.15);
+            setTimeout(() => playSound(659, 0.15), 150);
+            setTimeout(() => playSound(784, 0.3), 300);
+        }
+
+        function playGameOverSound() {
+            playSound(440, 0.2);
+            setTimeout(() => playSound(392, 0.2), 200);
+            setTimeout(() => playSound(330, 0.4), 400);
+        }
+
+        // Game state
+        let gameState = {
+            gold: 0,
+            territory: 0,
+            minions: 0,
+            health: 100,
+            score: 0,
+            dragon: { x: 100, y: 100, size: 40, speed: 5 },
+            coins: [],
+            knights: [],
+            territories: [],
+            minionWorkers: [],
+            keys: {},
+            gameRunning: false,
+            frame: 0
+        };
+
+        const GOLD_COST_TERRITORY = 100;
+        const GOLD_COST_MINION = 50;
+        const WIN_GOLD = 1000000;
+        const WIN_TERRITORY = 100;
+
+        // Load high score
+        let highScore = parseInt(localStorage.getItem('dragonDominionHighScore')) || 0;
+        document.getElementById('highScoreDisplay').textContent = highScore.toLocaleString();
+
+        function showScreen(type) {
+            const screen = document.getElementById('screen');
+            const content = document.getElementById('screenContent');
+            
+            screen.classList.remove('hidden');
+            
+            if (type === 'start') {
+                content.innerHTML = `
+                    <h2>Welcome to Dragon Dominion!</h2>
+                    <div class="emoji">🐉</div>
+                    <p>Command your mighty green dragon to dominate the realm!</p>
+                    <button class="btn" onclick="showInfoScreen()">How to Play</button>
+                    <button class="btn" onclick="startGame()">Start Game</button>
+                `;
+            } else if (type === 'info') {
+                content.innerHTML = `
+                    <h2>How to Play</h2>
+                    <ul id="instructions">
+                        <li>🎮 Use <strong>Arrow Keys</strong> to move your dragon</li>
+                        <li>💰 Collect gold coins to increase your wealth</li>
+                        <li>🗺️ Press <strong>T</strong> to buy territory (100 gold per acre)</li>
+                        <li>👥 Press <strong>M</strong> to hire minions (50 gold each)</li>
+                        <li>⚔️ Avoid knights - they damage your dragon!</li>
+                        <li>🎯 <strong>Goal:</strong> Reach 1,000,000 gold and 100 acres</li>
+                        <li>❤️ Health: Don't let it reach 0!</li>
+                    </ul>
+                    <button class="btn" onclick="startGame()">Start Game</button>
+                `;
+            } else if (type === 'win') {
+                content.innerHTML = `
+                    <h2>Victory!</h2>
+                    <div class="emoji">🐉</div>
+                    <p>Your dragon dominates the realm!</p>
+                    <p>Final Gold: ${gameState.gold.toLocaleString()}</p>
+                    <p>Territory: ${gameState.territory} acres</p>
+                    <p>Final Score: ${gameState.score.toLocaleString()}</p>
+                    <button class="btn" onclick="restartGame()">Play Again</button>
+                `;
+                playWinSound();
+            } else if (type === 'gameOver') {
+                content.innerHTML = `
+                    <h2>Game Over</h2>
+                    <div class="emoji">💀</div>
+                    <p>Your dragon has fallen in battle...</p>
+                    <p>Final Gold: ${gameState.gold.toLocaleString()}</p>
+                    <p>Territory: ${gameState.territory} acres</p>
+                    <p>Final Score: ${gameState.score.toLocaleString()}</p>
+                    <button class="btn" onclick="restartGame()">Try Again</button>
+                `;
+                playGameOverSound();
+            }
+        }
+
+        function showInfoScreen() {
+            showScreen('info');
+        }
+
+        function hideScreen() {
+            document.getElementById('screen').classList.add('hidden');
+        }
+
+        function startGame() {
+            hideScreen();
+            resetGame();
+            gameState.gameRunning = true;
+            gameLoop();
+        }
+
+        function restartGame() {
+            startGame();
+        }
+
+        function resetGame() {
+            gameState = {
+                gold: 0,
+                territory: 0,
+                minions: 0,
+                health: 100,
+                score: 0,
+                dragon: { x: 100, y: 100, size: 40, speed: 5 },
+                coins: [],
+                knights: [],
+                territories: [],
+                minionWorkers: [],
+                keys: {},
+                gameRunning: true,
+                frame: 0
+            };
+            
+            // Spawn initial coins
+            for (let i = 0; i < 5; i++) {
+                spawnCoin();
+            }
+        }
+
+        function spawnCoin() {
+            gameState.coins.push({
+                x: Math.random() * (canvas.width - 30),
+                y: Math.random() * (canvas.height - 30),
+                size: 20,
+                value: Math.floor(Math.random() * 50) + 10
+            });
+        }
+
+        function spawnKnight() {
+            const side = Math.floor(Math.random() * 4);
+            let x, y;
+            
+            switch(side) {
+                case 0: x = Math.random() * canvas.width; y = -30; break;
+                case 1: x = canvas.width + 30; y = Math.random() * canvas.height; break;
+                case 2: x = Math.random() * canvas.width; y = canvas.height + 30; break;
+                case 3: x = -30; y = Math.random() * canvas.height; break;
+            }
+            
+            gameState.knights.push({
+                x: x,
+                y: y,
+                size: 25,
+                speed: 2,
+                damage: 10
+            });
+        }
+
+        function updateDragon() {
+            const dragon = gameState.dragon;
+            
+            if (gameState.keys['ArrowUp'] && dragon.y > 0) dragon.y -= dragon.speed;
+            if (gameState.keys['ArrowDown'] && dragon.y < canvas.height - dragon.size) dragon.y += dragon.speed;
+            if (gameState.keys['ArrowLeft'] && dragon.x > 0) dragon.x -= dragon.speed;
+            if (gameState.keys['ArrowRight'] && dragon.x < canvas.width - dragon.size) dragon.x += dragon.speed;
+        }
+
+        function updateCoins() {
+            const dragon = gameState.dragon;
+            
+            gameState.coins = gameState.coins.filter(coin => {
+                const dx = dragon.x + dragon.size/2 - (coin.x + coin.size/2);
+                const dy = dragon.y + dragon.size/2 - (coin.y + coin.size/2);
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                
+                if (distance < dragon.size/2 + coin.size/2) {
+                    gameState.gold += coin.value;
+                    gameState.score += coin.value;
+                    playCoinSound();
+                    return false;
+                }
+                return true;
+            });
+            
+            // Spawn new coins
+            if (gameState.frame % 120 === 0) {
+                spawnCoin();
+            }
+        }
+
+        function updateKnights() {
+            const dragon = gameState.dragon;
+            
+            gameState.knights.forEach(knight => {
+                const dx = dragon.x - knight.x;
+                const dy = dragon.y - knight.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                
+                knight.x += (dx / distance) * knight.speed;
+                knight.y += (dy / distance) * knight.speed;
+                
+                // Check collision
+                if (distance < dragon.size/2 + knight.size/2) {
+                    gameState.health -= knight.damage;
+                    playHitSound();
+                    knight.x = -100; // Move off screen
+                    knight.y = -100;
+                }
+            });
+            
+            // Remove off-screen knights
+            gameState.knights = gameState.knights.filter(knight => 
+                knight.x > -50 && knight.x < canvas.width + 50 &&
+                knight.y > -50 && knight.y < canvas.height + 50
+            );
+            
+            // Spawn knights based on score
+            const spawnRate = Math.max(300 - Math.floor(gameState.score / 1000), 120);
+            if (gameState.frame % spawnRate === 0) {
+                spawnKnight();
+            }
+        }
+
+        function updateMinions() {
+            gameState.minionWorkers.forEach(minion => {
+                minion.frame++;
+                if (minion.frame >= 180) { // Collect gold every 3 seconds
+                    const goldEarned = Math.floor(Math.random() * 20) + 5;
+                    gameState.gold += goldEarned;
+                    gameState.score += goldEarned;
+                    minion.frame = 0;
+                    playMinionSound();
+                }
+            });
+        }
+
+        function drawDragon() {
+            const dragon = gameState.dragon;
+            
+            // Dragon body (green)
+            ctx.fillStyle = '#00ff00';
+            ctx.beginPath();
+            ctx.arc(dragon.x + dragon.size/2, dragon.y + dragon.size/2, dragon.size/2, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Dragon details
+            ctx.fillStyle = '#00aa00';
+            ctx.beginPath();
+            ctx.arc(dragon.x + dragon.size/3, dragon.y + dragon.size/3, dragon.size/6, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Eyes
+            ctx.fillStyle = '#ffff00';
+            ctx.beginPath();
+            ctx.arc(dragon.x + dragon.size/3, dragon.y + dragon.size/3, dragon.size/10, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(dragon.x + 2*dragon.size/3, dragon.y + dragon.size/3, dragon.size/10, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawCoins() {
+            gameState.coins.forEach(coin => {
+                ctx.fillStyle = '#ffd700';
+                ctx.beginPath();
+                ctx.arc(coin.x + coin.size/2, coin.y + coin.size/2, coin.size/2, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.fillStyle = '#ffed4e';
+                ctx.beginPath();
+                ctx.arc(coin.x + coin.size/2, coin.y + coin.size/2, coin.size/3, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        function drawKnights() {
+            gameState.knights.forEach(knight => {
+                // Knight body
+                ctx.fillStyle = '#888';
+                ctx.fillRect(knight.x, knight.y, knight.size, knight.size);
+                
+                // Helmet
+                ctx.fillStyle = '#666';
+                ctx.fillRect(knight.x + 5, knight.y, knight.size - 10, knight.size/2);
+                
+                // Sword
+                ctx.fillStyle = '#ccc';
+                ctx.fillRect(knight.x + knight.size, knight.y + knight.size/2 - 2, 10, 4);
+            });
+        }
+
+        function drawTerritories() {
+            gameState.territories.forEach(territory => {
+                ctx.fillStyle = 'rgba(0, 255, 0, 0.1)';
+                ctx.fillRect(territory.x, territory.y, territory.width, territory.height);
+                ctx.strokeStyle = 'rgba(0, 255, 0, 0.3)';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(territory.x, territory.y, territory.width, territory.height);
+            });
+        }
+
+        function drawMinions() {
+            gameState.minionWorkers.forEach((minion, index) => {
+                const x = 20 + (index % 10) * 30;
+                const y = canvas.height - 40;
+                
+                ctx.fillStyle = '#ff00ff';
+                ctx.beginPath();
+                ctx.arc(x, y, 10, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        function updateDisplay() {
+            document.getElementById('goldDisplay').textContent = gameState.gold.toLocaleString();
+            document.getElementById('territoryDisplay').textContent = gameState.territory;
+            document.getElementById('minionsDisplay').textContent = gameState.minions;
+            
+            const healthPercent = Math.max(0, gameState.health);
+            document.getElementById('healthFill').style.width = healthPercent + '%';
+            
+            if (healthPercent < 30) {
+                document.getElementById('healthFill').style.background = 'linear-gradient(90deg, #ff0000, #ff6666)';
+            } else if (healthPercent < 60) {
+                document.getElementById('healthFill').style.background = 'linear-gradient(90deg, #ffaa00, #ffdd00)';
+            } else {
+                document.getElementById('healthFill').style.background = 'linear-gradient(90deg, #00ff00, #90ff00)';
+            }
+        }
+
+        function checkWinCondition() {
+            if (gameState.gold >= WIN_GOLD && gameState.territory >= WIN_TERRITORY) {
+                gameState.gameRunning = false;
+                updateHighScore();
+                showScreen('win');
+                return true;
+            }
+            return false;
+        }
+
+        function checkGameOver() {
+            if (gameState.health <= 0) {
+                gameState.gameRunning = false;
+                updateHighScore();
+                showScreen('gameOver');
+                return true;
+            }
+            return false;
+        }
+
+        function updateHighScore() {
+            if (gameState.score > highScore) {
+                highScore = gameState.score;
+                localStorage.setItem('dragonDominionHighScore', highScore);
+                document.getElementById('highScoreDisplay').textContent = highScore.toLocaleString();
+            }
+        }
+
+        function gameLoop() {
+            if (!gameState.gameRunning) return;
+            
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            updateDragon();
+            updateCoins();
+            updateKnights();
+            updateMinions();
+            
+            drawTerritories();
+            drawCoins();
+            drawKnights();
+            drawMinions();
+            drawDragon();
+            
+            updateDisplay();
+            
+            if (checkWinCondition() || checkGameOver()) {
+                return;
+            }
+            
+            gameState.frame++;
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Keyboard controls
+        document.addEventListener('keydown', (e) => {
+            gameState.keys[e.key] = true;
+            
+            // Buy territory with 'T'
+            if (e.key.toLowerCase() === 't' && gameState.gameRunning) {
+                if (gameState.gold >= GOLD_COST_TERRITORY) {
+                    gameState.gold -= GOLD_COST_TERRITORY;
+                    gameState.territory++;
+                    gameState.territories.push({
+                        x: Math.random() * (canvas.width - 100),
+                        y: Math.random() * (canvas.height - 100),
+                        width: 80,
+                        height: 80
+                    });
+                    playCoinSound();
+                }
+            }
+            
+            // Hire minion with 'M'
+            if (e.key.toLowerCase() === 'm' && gameState.gameRunning) {
+                if (gameState.gold >= GOLD_COST_MINION) {
+                    gameState.gold -= GOLD_COST_MINION;
+                    gameState.minions++;
+                    gameState.minionWorkers.push({ frame: 0 });
+                    playMinionSound();
+                }
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            gameState.keys[e.key] = false;
+        });
+
+        // Show start screen
+        showScreen('start');
+    </script>
+</body>
+</html>
